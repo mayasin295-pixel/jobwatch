@@ -183,6 +183,7 @@ def fetch_desc(j):
         d = s.select_one(".show-more-less-html__markup")
         crit = " | ".join(x.get_text(" ", strip=True) for x in s.select(".description__job-criteria-text"))
         j["desc"] = (((d.get_text(" ", strip=True) if d else "") + " " + crit).strip())[:2500]
+        j["hints"] += [x.get_text(" ", strip=True) for x in s.select(".description__job-criteria-text")]
         if re.search(r"no longer accepting", r.text, re.I):
             j["closed"] = True
     return True
@@ -230,8 +231,18 @@ def has(j, terms):
     return any(t.lower() in b for t in terms)
 
 
+def is_part(j):
+    """חלקית/פרילנס רק לפי היקף משרה מפורש (שדה סוג משרה או טקסט), לא לפי סינון חיפוש או המילה contract."""
+    emp = " ".join(j["hints"]).lower()
+    if any(w in emp for w in ("full-time", "full time", "משרה מלאה")):
+        return False
+    if any(w in emp for w in ("part-time", "part time", "contract", "freelance", "temporary", "חלקית")):
+        return True
+    return has(j, C.PART_TERMS)
+
+
 def kw_score(j):
-    part, health = has(j, C.PART_TERMS), has(j, C.HEALTH_TERMS)
+    part, health = is_part(j), has(j, C.HEALTH_TERMS)
     local, remote = has(j, C.LOCAL_TERMS), has(j, C.REMOTE_TERMS)
     s = 3 + 2 * health + 2 * part + local + remote
     fit = ["הכותרת תואמת תחום (אנליזה, פרויקטים, CRM או דאטה)"]
@@ -267,7 +278,7 @@ def ai_score(j):
                                 "messages": [{"role": "user", "content": prompt}]})
         r.raise_for_status()
         d = json.loads(re.search(r"\{.*\}", r.json()["content"][0]["text"], re.S).group(0))
-        return {"score": int(d["score"]), "reason": "", "fit": str(d.get("fit", "")), "gap": str(d.get("gap", "")), "part": bool(d.get("part")) or has(j, C.PART_TERMS),
+        return {"score": int(d["score"]), "reason": "", "fit": str(d.get("fit", "")), "gap": str(d.get("gap", "")), "part": is_part(j) if j["hints"] else (bool(d.get("part")) or is_part(j)),
                 "ai": True}
     except Exception as e:
         log(f"  ! דירוג AI נכשל ({e}), משתמש בדירוג מילות מפתח")
@@ -275,7 +286,7 @@ def ai_score(j):
 
 
 # ------------------------------ בדיקת משרה פתוחה ------------------------------
-CLOSED = re.compile(r"no longer accepting|position (has been )?filled|(job|position|posting) (is )?(no longer|closed|expired|not available)|"
+CLOSED = re.compile(r"not currently accepting|not accepting applications|no longer accepting|applications? (are |is )?closed|no longer available|position (has been )?filled|(job|position|posting) (is )?(no longer|closed|expired|not available)|"
                     r"this job (is )?closed|המשרה (נסגרה|אינה זמינה|לא זמינה|פגה|אינה פעילה)|לא מקבלים מועמדים|המשרה הוסרה", re.I)
 
 

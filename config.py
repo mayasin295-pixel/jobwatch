@@ -23,7 +23,8 @@ ROLE_TERMS = [
 ]
 EXCLUDE_TERMS = [
     "sales rep", "מכירות", "נציג", "מוקד", "sdr", "software engineer",
-    "מפתח", "developer", "devops", "ביטחון",
+    "מפתח", "developer", "devops", "ביטחון", "hardware", "חומרה", "embedded", "firmware", "mechanical",
+    "construction", "בינוי", "אדריכל", "הנדסת חשמל",
 ]
 # מקצועות שדורשים רישיון או הכשרה קלינית/טכנית. נבדקים כמילה שלמה, בעברית ובאנגלית.
 BLOCK_TITLE = ["אחות", "אחיות", "אח/ות", "אח\\ות", "אח מוסמך", "אחים", "nurse", "nursing", "רופא", "רופאה",
@@ -37,7 +38,7 @@ BLOCK_TEXT = ["רישיון עבודה כאחות", "רישיון לעבודה �
               "רישיון רופא", "תעודת רוקח", "רישום פנקס האחיות"]
 
 # ---- סימנים לדירוג (חיפוש בכותרת, מיקום ותיאור) ----
-PART_TERMS = ["part time", "part-time", "חלקית", "פרילנס", "freelance", "contract", "קבלן", "עצמאי", "שעתי"]
+PART_TERMS = ["part time", "part-time", "חלקית", "פרילנס", "freelance", "שעתי"]
 HEALTH_TERMS = ["בית חולים", "בית-חולים", "קופת חולים", "כללית", "מכבי", "מאוחדת", "לאומית", "שיבא", "איכילוב",
                 "הדסה", "רפואי", "רפואה", "בריאות", "קליני", "clinical", "health", "medical", "hospital",
                 "pharma", "biotech", "digital health", "healthtech", "medtech", "startup", "סטארט"]
@@ -52,7 +53,7 @@ LINKEDIN_QUERIES = ["medical data analyst", "digital health project manager", "h
                     "אנליסט מערכות", "מנהל פרויקטים", "data analyst", "Salesforce CRM"]
 LINKEDIN_SEARCHES = [
     ("Israel", "", ""),                                            # כל המשרות בישראל
-    ("Israel", "&f_JT=P%2CC", "part-time or contract (search filter)"),   # חלקית / חוזה
+    ("Israel", "&f_JT=P%2CC", "search filter"),   # חלקית / חוזה
 ]
 
 # חיפוש לפי שם ארגון (רץ ללא פילטרים, ומסונן אחר כך לפי כותרת)
