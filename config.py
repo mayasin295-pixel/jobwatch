@@ -11,6 +11,7 @@ MODEL = "claude-haiku-5-5"   # מודל זול ומהיר לדירוג
 MIN_SCORE_AI = 5             # סף התראה כשיש מפתח AI (1-10). 5 = התאמה סבירה
 MIN_SCORE_KW = 4             # סף כשאין AI
 ISRAEL_ONLY = True           # רק משרות בישראל
+MAX_DETAIL_PER_RUN = 15     # כמה תיאורי משרה מלאים להביא מ-LinkedIn בכל הרצה
 MAX_PER_RUN = 20             # מקסימום התראות בכל הרצה (השאר ימתינו להרצה הבאה)
 MAX_AI_PER_RUN = 40          # הגבלת עלות
 
@@ -18,12 +19,22 @@ MAX_AI_PER_RUN = 40          # הגבלת עלות
 ROLE_TERMS = [
     "analyst", "אנליסט", "analytics", "אפיון", "project", "פרויקט", "crm", "salesforce",
     "dynamics", "consultant", "ייעוץ", "יועץ", "יועצת", "נתונים", "data", "דאטה", "מחקר",
-    "research", "הטמעה", "implementation", "תהליכים", "process", "מערכות מידע",
+    "research", "הטמעה", "implementation", "pmo", "תהליכים", "process", "מערכות מידע",
 ]
 EXCLUDE_TERMS = [
-    "sales rep", "מכירות", "נציג", "מוקד", "sdr", "שליח", "נהג", "software engineer",
-    "מפתח", "developer", "devops", "ביטחון", "אחות", "רופא",
+    "sales rep", "מכירות", "נציג", "מוקד", "sdr", "software engineer",
+    "מפתח", "developer", "devops", "ביטחון",
 ]
+# מקצועות שדורשים רישיון או הכשרה קלינית/טכנית. נבדקים כמילה שלמה, בעברית ובאנגלית.
+BLOCK_TITLE = ["אחות", "אחיות", "אח/ות", "אח\\ות", "אח מוסמך", "אחים", "nurse", "nursing", "רופא", "רופאה",
+               "רופא/ה", "רופאים", "physician", "doctor", "רוקח", "רוקחת", "pharmacist", "פיזיותרפיסט",
+               "פיזיותרפיסטית", "physiotherapist", "קלינאי", "קלינאית", "ריפוי בעיסוק", "עובד סוציאלי",
+               "עובדת סוציאלית", "paramedic", "פרמדיק", "טכנאי", "טכנאית", "לבורנט", "מאבטח", "נהג", "שליח",
+               "חשמלאי", "אינסטלטור", "מלווה אישי", "מטפל", "מטפלת", "סייע", "סייעת", "radiographer",
+               "טכנולוג", "אחמ\"ש", "קופאי", "קופאית", "מלצר", "טבח"]
+# ביטויים בתיאור המשרה שמעידים על דרישת רישיון
+BLOCK_TEXT = ["רישיון עבודה כאחות", "רישיון לעבודה כאחות", "תעודת אחות", "nursing license", "registered nurse",
+              "רישיון רופא", "תעודת רוקח", "רישום פנקס האחיות"]
 
 # ---- סימנים לדירוג (חיפוש בכותרת, מיקום ותיאור) ----
 PART_TERMS = ["part time", "part-time", "חלקית", "פרילנס", "freelance", "contract", "קבלן", "עצמאי", "שעתי"]
@@ -52,7 +63,13 @@ LINKEDIN_ORG_QUERIES = ["שיבא", "כללית", "אסף הרופא", "בילי
 DRUSHIM_COMPANIES = {
     "שיבא": "https://www.drushim.co.il/דרושים-3466496-מרכז-רפואי/",
     "כללית": "https://www.drushim.co.il/%D7%93%D7%A8%D7%95%D7%A9%D7%99%D7%9D-3635748-%D7%9B%D7%9C%D7%9C%D7%99%D7%AA/",
+    "אסף הרופא": "https://www.drushim.co.il/%D7%93%D7%A8%D7%95%D7%A9%D7%99%D7%9D-202961-%D7%9E%D7%A8%D7%9B%D7%96-%D7%A8%D7%A4%D7%95%D7%90%D7%99-%D7%90%D7%A1%D7%A3-%D7%94%D7%A8%D7%95%D7%A4%D7%90/",
+    "אסותא אשדוד": "https://www.drushim.co.il/%D7%93%D7%A8%D7%95%D7%A9%D7%99%D7%9D-144213-%D7%90%D7%A1%D7%95%D7%AA%D7%90-%D7%91%D7%99%D7%AA-%D7%97%D7%95%D7%9C%D7%99%D7%9D/",
 }
+
+# לוחות משרות בפורמט RSS (נבדק: Secret Tel Aviv, לוח משרות הייטק בישראל)
+RSS_FEEDS = {"Secret Tel Aviv": "https://jobs.secrettelaviv.com/wpjobboard/xml/rss/"}
+RSS_SKIP_CATEGORIES = ["London", "New York"]
 
 # לוחות משרות של חברות. את ה-slug לוקחים מכתובת עמוד הקריירה, למשל
 # boards.greenhouse.io/<slug> או jobs.lever.co/<slug>

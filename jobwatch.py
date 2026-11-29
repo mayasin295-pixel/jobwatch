@@ -11,6 +11,7 @@ import os
 import re
 import sys
 import time
+import xml.etree.ElementTree as ET
 from pathlib import Path
 from urllib.parse import quote, urljoin
 
@@ -116,7 +117,7 @@ def src_pages():
 
 
 def src_drushim():
-    """עמודי חברה ב-drushim.co.il: כותרת המשרה (h2/h3) לפני הקישור /job/"""
+    """עמודי חברה ב-drushim.co.il: כותרת (h2/h3), ואחריה חברה, מיקום, היקף, תאריך ותיאור, עד הקישור /job/"""
     out = []
     for name, url in C.DRUSHIM_COMPANIES.items():
         r = get(url)
@@ -129,13 +130,66 @@ def src_drushim():
             if href in seen or not h:
                 continue
             seen.add(href)
-            box = a.find_parent(["article", "li", "div"])
-            out.append(job(h.get_text(" ", strip=True), href, name,
-                           desc=box.get_text(" ", strip=True)[:1500] if box else "", source="drushim"))
+            texts = []
+            for s in h.find_all_next(string=True):
+                if s.find_parent("a") is a or len(texts) > 15:
+                    break
+                if s.find_parent(["h2", "h3"]) is h:
+                    continue
+                s = " ".join(s.split())
+                if s:
+                    texts.append(s)
+            rest = texts[2:]
+            out.append(job(h.get_text(" ", strip=True), href, texts[0] if texts else name,
+                           texts[1] if len(texts) > 1 else "", " ".join(rest)[:1800],
+                           hints=[t for t in rest[:4] if "משרה" in t or "משמרות" in t], source="drushim"))
     return out
 
 
-SOURCES = [("linkedin", src_linkedin), ("drushim", src_drushim), ("greenhouse", src_greenhouse), ("lever", src_lever), ("pages", src_pages)]
+def src_rss():
+    out = []
+    for name, url in C.RSS_FEEDS.items():
+        r = get(url)
+        if not r:
+            continue
+        try:
+            root = ET.fromstring(r.content)
+        except Exception as e:
+            log(f"  ! RSS {name}: {e}")
+            continue
+        for it in root.iter("item"):
+            g = lambda t: (it.findtext(t) or "").strip()
+            cats = [x.text.strip() for x in it.findall("category") if x.text]
+            if any(x in C.RSS_SKIP_CATEGORIES for x in cats):
+                continue
+            city = g("company_city")
+            city = "" if len(city) < 3 or city.upper() == "N/A" else city
+            out.append(job(g("title"), g("link"), g("company_name"), city,
+                           BeautifulSoup(g("description"), "html.parser").get_text(" ")[:1500], hints=cats, source="rss"))
+    return out
+
+
+def fetch_desc(j):
+    """מביא תיאור מלא למשרות LinkedIn (עמוד אורחים). מחזיר True אם בוצעה בקשה."""
+    if j["source"] != "linkedin" or j["desc"]:
+        return False
+    m = re.search(r"(\d{8,})/?$", j["url"].split("?")[0])
+    if not m:
+        return False
+    r = get(f"https://www.linkedin.com/jobs-guest/jobs/api/jobPosting/{m.group(1)}")
+    time.sleep(2)
+    if r:
+        s = BeautifulSoup(r.text, "html.parser")
+        d = s.select_one(".show-more-less-html__markup")
+        crit = " | ".join(x.get_text(" ", strip=True) for x in s.select(".description__job-criteria-text"))
+        j["desc"] = (((d.get_text(" ", strip=True) if d else "") + " " + crit).strip())[:2500]
+        if re.search(r"no longer accepting", r.text, re.I):
+            j["closed"] = True
+    return True
+
+
+SOURCES = [("linkedin", src_linkedin), ("drushim", src_drushim), ("rss", src_rss), ("greenhouse", src_greenhouse),
+           ("lever", src_lever), ("pages", src_pages)]
 
 
 # ------------------------------ סינון ודירוג ------------------------------
@@ -158,9 +212,17 @@ def israel_ok(loc, desc=""):
 
 
 
+BLOCK_T = re.compile(r"(?<!\w)[הולבכמש]?(?:" + "|".join(re.escape(w) for w in sorted(C.BLOCK_TITLE, key=len, reverse=True)) + r")(?!\w)", re.I)
+
+
+def blocked(title, desc=""):
+    """מקצועות שדורשים רישיון או הכשרה קלינית/טכנית"""
+    return bool(BLOCK_T.search(title or "")) or any(t in (desc or "").lower() for t in C.BLOCK_TEXT)
+
+
 def relevant(j):
     t = j["title"].lower()
-    return any(w in t for w in C.ROLE_TERMS) and not any(w in t for w in C.EXCLUDE_TERMS)
+    return any(w in t for w in C.ROLE_TERMS) and not any(w in t for w in C.EXCLUDE_TERMS) and not blocked(j["title"])
 
 
 def has(j, terms):
@@ -194,7 +256,7 @@ def ai_score(j):
               "דרגי 1-10 עד כמה כדאי לה לגשת למשרה הזו. שקלי: התאמה לניסיון, חברה טובה ומוניטין של אנשים ותרבות, "
               "עניין וייחודיות של התפקיד, תפקיד שטח (עבודה מול משתמשים/לקוחות בשטח, הטמעה, ליווי), "
               "וגם בונוס גדול לחדשנות ברפואה (סטארט־אפ או הייטק בריאות, דאטה אנליסט או ניהול פרויקטים), ובונוס על חלקית/פרילנס, בריאות/רפואה, היברידי/מרחוק וקרבה לאלעד. "
-              "תפקיד שגרתי ומשעמם = נמוך גם אם מתאים. התאמה סבירה = 5. ציני רק מה שאפשר להסיק מהפרטים שניתנו, ואם חסר תיאור כתבי זאת. "
+              "תפקיד שגרתי ומשעמם = נמוך גם אם מתאים. התאמה סבירה = 5. ציני רק מה שאפשר להסיק מהפרטים שניתנו, ואם חסר תיאור כתבי זאת. אם התפקיד דורש רישיון או הכשרה קלינית (אחות, רופא, רוקח, פיזיותרפיה, טכנאי וכד') או שאינו תפקיד אנליטי, ניהולי, CRM או דאטה, תני ציון 1 וכתבי זאת ב-gap. "
               "החזירי JSON בלבד, בלי טקסט נוסף: "
               '{"score": מספר, "fit": "מה מתאים לה, עד 25 מילים בעברית", "gap": "מה פחות מתאים או לא ברור, עד 25 מילים בעברית", "part": true/false (חלקית או פרילנס)}')
     try:
@@ -270,7 +332,7 @@ def main():
 
     # משרות שמורות מחוץ לישראל מוסתרות
     for v in state["jobs"].values():
-        if not israel_ok(v.get("l", "")):
+        if not israel_ok(v.get("l", "")) or blocked(v.get("t", "")):
             v["closed"] = v["sent"] = True
 
     # איסוף
@@ -293,8 +355,15 @@ def main():
     # דירוג חדשות
     new = [j for j in found if j["id"] not in state["jobs"] and relevant(j)]
     log(f"חדשות ורלוונטיות לפי כותרת: {len(new)}")
-    ai_calls, byid = 0, {j["id"]: j for j in found}
+    ai_calls, details = 0, 0
     for j in new:
+        if details < C.MAX_DETAIL_PER_RUN and fetch_desc(j):
+            details += 1
+        if blocked(j["title"], j["desc"]) or j.get("closed"):
+            state["jobs"][j["id"]] = {"t": j["title"], "c": j["company"], "u": j["url"], "l": j["location"],
+                                      "score": 1, "r": "", "part": False, "ai": False, "sent": True,
+                                      "closed": True, "ts": now}
+            continue
         res = None
         if ai_calls < C.MAX_AI_PER_RUN:
             res = ai_score(j)
