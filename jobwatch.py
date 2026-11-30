@@ -296,6 +296,65 @@ def ai_score(j):
         return None
 
 
+def fetch_emp(url):
+    """סוג משרה (Full-time/Part-time...) מעמוד אורחים של LinkedIn. מחזיר (רשימה, האם סגורה) או None."""
+    m = re.search(r"linkedin\.com/jobs/view/[^?#]*?(\d{8,})/?(?:[?#]|$)", url)
+    if not m:
+        return None
+    r = get(f"https://www.linkedin.com/jobs-guest/jobs/api/jobPosting/{m.group(1)}")
+    time.sleep(2)
+    if not r:
+        return None
+    s = BeautifulSoup(r.text, "html.parser")
+    return [x.get_text(" ", strip=True) for x in s.select(".description__job-criteria-text")], bool(CLOSED.search(r.text[:300000]))
+
+
+def unflag(v):
+    """משרה שסומנה בטעות כחלקית: מסירה את הסימון ומתקנת הסבר וציון (בדירוג מילות מפתח)."""
+    v["part"] = False
+    if not v.get("ai"):
+        f = v.get("f", "")
+        for s in (", מצוין שהמשרה חלקית או פרילנס", "מצוין שהמשרה חלקית או פרילנס, ", "מצוין שהמשרה חלקית או פרילנס"):
+            f = f.replace(s, "")
+        v["f"] = f
+        if "לא מצוין שהמשרה חלקית" not in v.get("g", ""):
+            v["g"] = (v.get("g", "") + (", " if v.get("g") else "") + "לא מצוין שהמשרה חלקית")
+            v["score"] = max(1, v["score"] - 2)
+
+
+def fix_part_flags(state, found, cap):
+    """מתקן סימוני 'חלקית' ישנים לפי נתונים מפורשים בלבד."""
+    by_canon = {canon(v.get("u", "")): v for v in state["jobs"].values()}  # גם משרות ששמורות עם מזהה ישן
+    for j in found:  # דרושים/RSS: הנתון המובנה מגיע בכל הרצה
+        v = by_canon.get(j["id"])
+        if v and v.get("part") and not v.get("pv") and j["source"] in ("drushim", "rss"):
+            if is_part(j):
+                v["pv"] = True
+            else:
+                unflag(v)
+                v["pv"] = True
+    for v in state["jobs"].values():
+        if v.get("part") and not v.get("pv"):
+            if any(w in ((v.get("t") or "") + " " + (v.get("c") or "")).lower() for w in C.PART_TERMS):
+                v["pv"] = True
+            elif "linkedin.com" in v.get("u", ""):
+                v["part"], v["recheck"] = False, True   # יוחזר אם יאומת
+            else:
+                unflag(v)
+    for v in [x for x in state["jobs"].values() if x.get("recheck")][:cap]:
+        res = fetch_emp(v["u"])
+        if res is None:
+            continue
+        emp, closed = res
+        v["recheck"], v["pv"] = False, True
+        if closed:
+            v["closed"] = v["sent"] = True
+        if is_part(job(v["t"], v["u"], hints=emp)):
+            v["part"] = True
+        else:
+            unflag(v)
+
+
 # ------------------------------ בדיקת משרה פתוחה ------------------------------
 CLOSED = re.compile(r"not currently accepting|not accepting applications|no longer accepting|applications? (are |is )?closed|no longer available|position (has been )?filled|(job|position|posting) (is )?(no longer|closed|expired|not available)|"
                     r"this job (is )?closed|המשרה (נסגרה|אינה זמינה|לא זמינה|פגה|אינה פעילה)|לא מקבלים מועמדים|המשרה הוסרה", re.I)
@@ -373,6 +432,7 @@ def main():
                 found.append(j)
 
     found = [j for j in found if israel_ok(j["location"], j["desc"])]
+    fix_part_flags(state, found, C.MAX_DETAIL_PER_RUN)
 
     # דירוג חדשות
     known_ids = set(state["jobs"]) | {canon(v["u"]) for v in state["jobs"].values()}
