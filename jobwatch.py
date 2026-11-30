@@ -41,8 +41,19 @@ def get(url):
         return None
 
 
+def canon(url):
+    """מזהה יציב למשרה: מספר המשרה ב-LinkedIn/דרושים, גם אם הכתובת או הדומיין משתנים."""
+    m = re.search(r"linkedin\.com/jobs/view/[^?#]*?(\d{8,})/?(?:[?#]|$)", url)
+    if m:
+        return "li" + m.group(1)
+    m = re.search(r"drushim\.co\.il/job/(\d+)", url)
+    if m:
+        return "dr" + m.group(1)
+    return hashlib.sha1(url.encode()).hexdigest()[:16]
+
+
 def job(title, url, company="", location="", desc="", hints=(), source=""):
-    return {"id": hashlib.sha1(url.encode()).hexdigest()[:16], "title": " ".join(title.split()), "url": url,
+    return {"id": canon(url), "title": " ".join(title.split()), "url": url,
             "company": company, "location": location, "desc": desc,
             "hints": [h for h in hints if h], "source": source}
 
@@ -364,7 +375,11 @@ def main():
     found = [j for j in found if israel_ok(j["location"], j["desc"])]
 
     # דירוג חדשות
-    new = [j for j in found if j["id"] not in state["jobs"] and relevant(j)]
+    known_ids = set(state["jobs"]) | {canon(v["u"]) for v in state["jobs"].values()}
+    known_tcl = {((v.get("t") or "").lower(), (v.get("c") or "").lower(), (v.get("l") or "").lower())
+                 for v in state["jobs"].values()}
+    new = [j for j in found if j["id"] not in known_ids and relevant(j)
+           and (j["title"].lower(), j["company"].lower(), j["location"].lower()) not in known_tcl]
     log(f"חדשות ורלוונטיות לפי כותרת: {len(new)}")
     ai_calls, details = 0, 0
     for j in new:

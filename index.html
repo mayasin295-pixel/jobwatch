@@ -51,6 +51,16 @@ textarea{min-height:130px;resize:vertical}
 .row{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
 pre{white-space:pre-wrap;word-wrap:break-word;font:inherit;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:12px;max-height:46vh;overflow:auto;margin:10px 0 0}
 .msg{font-size:14px;color:var(--mute);margin-top:8px}
+select{font:inherit;color:inherit;border:1px solid var(--line);border-radius:10px;padding:9px;background:var(--bg)}
+.cvdoc{background:#fff;color:#111;font:400 13px/1.45 Heebo,Arial,sans-serif}
+#cvDoc{background:#fff;color:#111;border:1px solid var(--line);border-radius:10px;padding:16px;margin-top:12px;max-height:50vh;overflow:auto}
+.cv-n{font-size:24px;font-weight:800}.cv-c{color:#444;margin-bottom:8px}
+.cvdoc h4{margin:12px 0 4px;padding-bottom:2px;border-bottom:1.5px solid #111;font-size:14px}
+.cv-r{display:flex;justify-content:space-between;gap:8px;font-weight:700;margin-top:6px}
+.cv-r span{font-weight:400;color:#444;white-space:nowrap}
+.cvdoc ul{margin:3px 0 0;padding-inline-start:20px}.cvdoc p{margin:2px 0}
+#printArea{display:none}
+@media print{@page{margin:14mm}body{background:#fff}main,dialog{display:none!important}#printArea{display:block}#printArea .cvdoc{font-size:11.5pt}}
 </style>
 </head>
 <body>
@@ -74,34 +84,40 @@ pre{white-space:pre-wrap;word-wrap:break-word;font:inherit;background:var(--bg);
   <input type="password" id="sKey" dir="ltr" autocomplete="off">
   <div class="row"><button id="sSave" class="pri">שמרי</button><button data-close>סגירה</button></div><p class="msg" id="sMsg"></p></dialog>
 
-<dialog id="dCv"><h3 id="cvT">התאמת קורות חיים</h3>
+<dialog id="dCv"><h3 id="cvT">קורות חיים מותאמים</h3>
   <label for="cvD">תיאור המשרה (ככל שיהיה מלא יותר, ההתאמה טובה יותר)</label><textarea id="cvD"></textarea>
-  <div class="row"><button id="cvGo" class="pri">התאימי קו״ח</button><button id="cvCp">העתיקי</button><button id="cvDl">הורידי</button><button data-close>סגירה</button></div>
+  <label for="cvL">שפת המסמך</label><select id="cvL"><option value="he">עברית</option><option value="en">English</option></select>
+  <div class="row"><button id="cvGo" class="pri">צרי קו״ח מותאם</button><button id="cvPdf" disabled>שמרי כ-PDF</button><button id="cvCp" disabled>העתיקי טקסט</button><button data-close>סגירה</button></div>
+  <p class="msg" id="cvM"></p>
+  <div id="cvDoc" contenteditable="true" hidden></div>
   <pre id="cvO" hidden></pre></dialog>
+</main>
+<div id="printArea"></div>
 
 <script>
 const $=s=>document.querySelector(s);
 const PREF="העדפות: חדשנות ברפואה (סטארט־אפ והייטק בריאות) בתפקידי דאטה אנליסט או ניהול פרויקטים; חלקית או פרילנס; היברידי; אזור המרכז; תפקיד שטח; חברה ואנשים טובים; תפקיד מעניין ומיוחד.";
-const FILTERS=[["all","הכול"],["innov","חדשנות ברפואה"],["part","חלקית או פרילנס"],["new","חדשות"],["applied","הגשתי"],["dismissed","לא מעניין"]];
+const FILTERS=[["all","הכול"],["innov","חדשנות ברפואה"],["part","חלקית או פרילנס"],["new","חדשות"],["applied","הגשתי"],["less","פחות מתאים"]];
 const INN=/startup|סטארט|digital health|health ?tech|medtech|בריאות דיגיטלית|בינה מלאכותית|\bAI\b|חדשנות|innovation/i;
 const ls=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}};
 const lset=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
-let jobs=[],mj=ls("mj",[]),st=ls("st",{}),cv=ls("cv",""),filter="all",cur=null;
-const all=()=>jobs.concat(mj);
+let upd=0,jobs=[],mj=ls("mj",[]),st=ls("st",{}),cv=ls("cv",""),filter="all",cur=null;
+const key=j=>(j.title+"|"+j.company+"|"+j.location).toLowerCase();
+const all=()=>{const seen=new Set();return jobs.concat(mj).sort((a,b)=>b.score-a.score).filter(j=>{const k=key(j);if(seen.has(k))return false;seen.add(k);return true})};
 
 function h(tag,attrs,...kids){const e=document.createElement(tag);for(const k in attrs||{}){if(k==="class")e.className=attrs[k];else if(k.startsWith("on"))e.addEventListener(k.slice(2),attrs[k]);else e.setAttribute(k,attrs[k])}for(const c of kids.flat())if(c!=null)e.append(c);return e}
 function note(t){const n=$("#note");n.replaceChildren();if(t)n.append(h("div",{class:"note"},t))}
 const date=ts=>ts?new Date(ts).toLocaleDateString("he-IL",{day:"numeric",month:"numeric"}):"";
-const S=j=>st[j.id]||"new";
+const S=j=>{const s=st[j.id]||st["k:"+key(j)]||"new";return s==="dismissed"?"less":s};
 
 function visible(){const f=filter;let l=all().filter(j=>{const s=S(j);
-  if(f==="dismissed")return s==="dismissed";if(f==="applied")return s==="applied";if(s==="dismissed")return false;
+  if(f==="less")return s==="less";if(s==="less")return false;if(f==="applied")return s==="applied";
   if(f==="innov")return j.innov;if(f==="part")return j.part;if(f==="new")return s==="new";return true});
   const k=j=>j.score+(j.innov?1:0)+(j.part?1:0);return l.sort((a,b)=>k(b)-k(a))}
 
 function render(){
-  const A=all(),last=Math.max(0,...jobs.map(j=>j.ts));
-  $("#count").textContent=A.filter(j=>S(j)==="new").length+" משרות חדשות"+(last?", עדכון אחרון של הבוט: "+date(last):"");
+  const A=all(),last=upd||Math.max(0,...jobs.map(j=>j.ts));
+  $("#count").textContent=A.filter(j=>S(j)==="new").length+" משרות חדשות"+(last?", עדכון אחרון: "+new Date(last).toLocaleString("he-IL",{day:"numeric",month:"numeric",hour:"2-digit",minute:"2-digit"}):"");
   $("#chips").replaceChildren(...FILTERS.map(([k,t])=>h("button",{"aria-pressed":String(filter===k),onclick:()=>{filter=k;render()}},t)));
   const L=$("#list");L.replaceChildren();const v=visible();
   if(!v.length){L.append(h("div",{class:"empty"},A.length?"אין משרות בסינון הזה.":"אין משרות עדיין. הבוט מעדכן את הרשימה כל 30 דקות."));return}
@@ -110,15 +126,15 @@ function render(){
       h("div",{class:"score"},String(j.score),h("small",{},"מתוך 10")),
       h("div",{},h("h2",{},j.title),h("p",{class:"meta"},[j.company,j.location,j.ts?"נמצאה ב-"+date(j.ts):""].filter(Boolean).join(", ")),
         j.fit?h("p",{class:"why"},h("b",{},"מתאים: "),j.fit):null,j.gap?h("p",{class:"why"},h("b",{},"פחות מתאים: "),j.gap):null,(!j.fit&&!j.gap&&j.reason)?h("p",{class:"why"},j.reason):null,
-        h("div",{class:"tags"},j.innov?h("span",{class:"tag"},"חדשנות ברפואה"):null,j.part?h("span",{class:"tag p"},"חלקית או פרילנס"):null,s==="applied"?h("span",{class:"tag"},"הגשתי"):null,s==="saved"?h("span",{class:"tag"},"שמורה"):null),
+        h("div",{class:"tags"},j.innov?h("span",{class:"tag"},"חדשנות ברפואה"):null,j.part?h("span",{class:"tag p"},"חלקית או פרילנס"):null,s==="applied"?h("span",{class:"tag"},"הגשתי"):null,s==="saved"?h("span",{class:"tag"},"שמורה"):null,s==="less"?h("span",{class:"tag"},"פחות מתאים"):null),
         h("div",{class:"acts"},
           /^https:\/\//.test(j.url||"")?h("a",{href:j.url,target:"_blank",rel:"noopener"},"פתחי משרה"):null,
           h("button",{onclick:()=>openCv(j)},"התאימי קו״ח"),
           h("button",{onclick:()=>setS(j,s==="applied"?"new":"applied")},s==="applied"?"ביטול הגשה":"הגשתי"),
           h("button",{onclick:()=>setS(j,s==="saved"?"new":"saved")},s==="saved"?"הסירי שמירה":"שמרי"),
-          h("button",{onclick:()=>setS(j,s==="dismissed"?"new":"dismissed")},s==="dismissed"?"החזירי":"לא מעניין")))))}
+          h("button",{onclick:()=>setS(j,s==="less"?"new":"less")},s==="less"?"החזירי למקום":"פחות מתאים")))))}
 }
-function setS(j,s){if(s==="new")delete st[j.id];else st[j.id]=s;lset("st",st);render()}
+function setS(j,s){const k="k:"+key(j);if(s==="new"){delete st[j.id];delete st[k]}else{st[j.id]=s;st[k]=s}lset("st",st);render()}
 
 // קריאה ל-Claude עם המפתח האישי (נשמר רק בדפדפן הזה)
 async function ask(prompt,model,max){const k=ls("ak","");if(!k)throw new Error("nokey");
@@ -136,16 +152,31 @@ $("#aGo").onclick=async()=>{const t=$("#aTxt").value.trim(),u=$("#aUrl").value.t
 
 $("#sSave").onclick=()=>{cv=$("#sCv").value;lset("cv",cv);const k=$("#sKey").value.trim();if(k)lset("ak",k);$("#sKey").value="";$("#sMsg").textContent="נשמר במכשיר הזה."};
 
-function openCv(j){cur=j;$("#cvT").textContent="התאמת קו״ח: "+j.title;$("#cvD").value=j.text||"";$("#cvO").hidden=true;$("#dCv").showModal()}
-$("#cvGo").onclick=async()=>{const o=$("#cvO"),b=$("#cvGo");o.hidden=false;
-  if(!cv){o.textContent="קודם הדביקי את קורות החיים בהגדרות.";return}
-  const jd=$("#cvD").value.trim()||(cur.title+", "+cur.company+", "+cur.location);
-  const p="קורות החיים:\n"+cv+"\n\nהמשרה:\n"+jd.slice(0,5000)+"\n\nהתאימי את קורות החיים למשרה. אל תמציאי ניסיון, כישורים או תארים שאין בקורות החיים. החזירי בעברית: 1) תקציר מקצועי מותאם (3 שורות). 2) ניסוח מחדש של נקודות הניסיון הרלוונטיות ביותר, בסדר חשיבות. 3) מילות מפתח מהמשרה שכדאי להוסיף, ואילו מהן חסרות לה בפועל. 4) משפט פתיחה למכתב מקדים.";
-  if(!ls("ak","")){try{await navigator.clipboard.writeText(p)}catch(e){}window.open("https://claude.ai/new","_blank","noopener");o.textContent="אין מפתח API, אז הבקשה הועתקה. הדביקי אותה בשיחה חדשה עם Claude שנפתחה. כדי שההתאמה תתבצע כאן, הוסיפי מפתח בהגדרות.";return}
-  b.disabled=true;o.textContent="מתאימה...";
-  try{o.textContent=await ask(p,"claude-sonnet-5-5",1800)}catch(e){o.textContent=err(e)}b.disabled=false};
-$("#cvCp").onclick=async()=>{try{await navigator.clipboard.writeText($("#cvO").textContent)}catch(e){}};
-$("#cvDl").onclick=()=>{const a=h("a",{href:URL.createObjectURL(new Blob([$("#cvO").textContent],{type:"text/markdown"})),download:"cv-tailored.md"});document.body.append(a);a.click();a.remove()};
+const LBL={he:{sum:"תמצית מקצועית",exp:"ניסיון תעסוקתי",edu:"השכלה",sk:"ידע טכנולוגי",lg:"שפות"},en:{sum:"Summary",exp:"Experience",edu:"Education",sk:"Skills",lg:"Languages"}};
+function buildCv(d,l){const L=LBL[l],r=h("div",{class:"cvdoc",dir:l==="en"?"ltr":"rtl"});
+  const row=(a,b)=>h("div",{class:"cv-r"},h("div",{},String(a||"")),h("span",{},String(b||"")));
+  const txt=v=>Array.isArray(v)?v.join(", "):String(v);
+  r.append(h("div",{class:"cv-n"},String(d.name||"")),h("div",{class:"cv-c"},String(d.contact||"")));
+  if(d.summary)r.append(h("h4",{},L.sum),h("p",{},String(d.summary)));
+  if((d.experience||[]).length){r.append(h("h4",{},L.exp));for(const x of d.experience)r.append(row([x.role,x.org].filter(Boolean).join(", "),x.dates),h("ul",{},(x.bullets||[]).map(b=>h("li",{},String(b)))))}
+  if((d.education||[]).length){r.append(h("h4",{},L.edu));for(const x of d.education)r.append(row([x.title,x.org].filter(Boolean).join(", "),x.dates))}
+  if(d.skills)r.append(h("h4",{},L.sk),h("p",{},txt(d.skills)));
+  if(d.languages)r.append(h("h4",{},L.lg),h("p",{},txt(d.languages)));
+  return r}
+function openCv(j){cur=j;$("#cvT").textContent="קו״ח מותאם: "+j.title;$("#cvD").value=j.text||"";$("#cvDoc").hidden=true;$("#cvO").hidden=true;$("#cvM").textContent="";$("#cvPdf").disabled=true;$("#cvCp").disabled=true;$("#dCv").showModal()}
+$("#cvGo").onclick=async()=>{const m=$("#cvM"),b=$("#cvGo");
+  if(!cv){m.textContent="קודם הדביקי את קורות החיים בהגדרות.";return}
+  const l=$("#cvL").value,jd=($("#cvD").value.trim()||(cur.title+", "+cur.company+", "+cur.location)).slice(0,5000);
+  if(!ls("ak","")){try{await navigator.clipboard.writeText("התאימי את קורות החיים הבאים למשרה, בלי להמציא דבר, והחזירי מסמך מלא:\n\n"+cv+"\n\nהמשרה:\n"+jd)}catch(e){}window.open("https://claude.ai/new","_blank","noopener");m.textContent="אין מפתח API, אז הבקשה הועתקה ונפתחה שיחה חדשה עם Claude. כדי ליצור את המסמך וה-PDF כאן, הוסיפי מפתח בהגדרות.";return}
+  const p="קורות החיים המקוריים:\n"+cv+"\n\nהמשרה:\n"+jd+"\n\nבני קורות חיים מותאמים למשרה, בשפה: "+(l==="en"?"English":"עברית")+". כללים: אל תמציאי ניסיון, כישורים, תארים, תאריכים או מקומות עבודה שאין במקור, ואל תשני תאריכים ושמות ארגונים. מותר לנסח מחדש, לשנות סדר, להדגיש את הרלוונטי למשרה ולהשתמש במילות המפתח שלה רק כשהן נכונות לגבי הניסיון בפועל. אורך: עמוד אחד. החזירי JSON בלבד: {\"name\":\"\",\"contact\":\"טלפון | מייל | עיר, רק אם קיימים במקור\",\"summary\":\"עד 3 שורות\",\"experience\":[{\"role\":\"\",\"org\":\"\",\"dates\":\"\",\"bullets\":[\"\"]}],\"education\":[{\"title\":\"\",\"org\":\"\",\"dates\":\"\"}],\"skills\":\"\",\"languages\":\"\",\"notes\":{\"missing_keywords\":\"מילות מפתח מהמשרה שאין לה בפועל\",\"cover_line\":\"משפט פתיחה למכתב מקדים\"}}";
+  b.disabled=true;m.textContent="יוצרת קו״ח מותאם...";
+  try{const x=await ask(p,"claude-sonnet-5-5",3000),d=JSON.parse(x.match(/\{[\s\S]*\}/)[0]),doc=$("#cvDoc"),n=d.notes||{},o=$("#cvO");
+    doc.replaceChildren(buildCv(d,l));doc.hidden=false;
+    o.textContent=[n.missing_keywords?"מילות מפתח מהמשרה שחסרות לך בפועל: "+n.missing_keywords:"",n.cover_line?"משפט פתיחה למכתב מקדים: "+n.cover_line:""].filter(Boolean).join("\n\n");o.hidden=!o.textContent;
+    $("#cvPdf").disabled=false;$("#cvCp").disabled=false;m.textContent="אפשר לערוך את הטקסט ישירות במסמך. בדקי שכל הפרטים נכונים לפני השמירה."}
+  catch(e){m.textContent=err(e)}b.disabled=false};
+$("#cvPdf").onclick=()=>{const c=$("#cvDoc");$("#printArea").replaceChildren(...[...c.childNodes].map(n=>n.cloneNode(true)));const t=document.title;document.title="קורות חיים - "+(cur&&(cur.company||cur.title)||"");window.onafterprint=()=>{document.title=t};window.print()};
+$("#cvCp").onclick=async()=>{try{await navigator.clipboard.writeText($("#cvDoc").innerText)}catch(e){}};
 
 $("#bAdd").onclick=()=>$("#dAdd").showModal();
 $("#bSet").onclick=()=>{$("#sCv").value=cv;$("#dSet").showModal()};
@@ -153,8 +184,9 @@ document.querySelectorAll("[data-close]").forEach(b=>b.onclick=()=>b.closest("di
 
 (async()=>{
   try{const r=await fetch("state.json?"+Date.now(),{cache:"no-store"});if(!r.ok)throw 0;const d=await r.json();
-    jobs=Object.entries(d.jobs||{}).filter(([i,v])=>v&&v.t&&!v.closed&&v.score>=(v.ai?5:4)).map(([id,v])=>({id,title:v.t,company:v.c||"",location:v.l||"",url:v.u||"",score:v.score,reason:v.r||"",fit:v.f||"",gap:v.g||"",part:!!v.part,innov:INN.test(v.t+" "+(v.c||"")+" "+(v.r||"")),ts:(v.ts||0)*1000}))}
+    upd=(d.updated||0)*1000;jobs=Object.entries(d.jobs||{}).filter(([i,v])=>v&&v.t&&!v.closed&&v.score>=(v.ai?5:4)).map(([id,v])=>({id,title:v.t,company:v.c||"",location:v.l||"",url:v.u||"",score:v.score,reason:v.r||"",fit:v.f||"",gap:v.g||"",part:!!v.part,innov:INN.test(v.t+" "+(v.c||"")+" "+(v.r||"")),ts:(v.ts||0)*1000}))}
   catch(e){note("עדיין אין נתונים מהבוט. הריצי אותו מלשונית Actions ב-GitHub.")}
+  for(const j of jobs){const k="k:"+key(j);if(st[j.id]&&!st[k])st[k]=st[j.id]}lset("st",st);
   render()})();
 </script>
 </body>
