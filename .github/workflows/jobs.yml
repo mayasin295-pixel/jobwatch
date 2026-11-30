@@ -40,7 +40,7 @@ jobs:
         run: |
           mkdir _site
           cp index.html _site/
-          cp state.json _site/ 2>/dev/null || echo '{"jobs":{}}' > _site/state.json
+          python -c "import json,time,os;d=json.load(open('state.json')) if os.path.exists('state.json') else {'jobs':{}};d['updated']=time.time();json.dump(d,open('_site/state.json','w'),ensure_ascii=False)"
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site
