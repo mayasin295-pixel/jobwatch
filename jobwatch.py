@@ -8,6 +8,7 @@ import hashlib
 import html as ihtml
 import json
 import os
+import random
 import re
 import sys
 import time
@@ -31,9 +32,15 @@ def log(*a):
     print(*a, flush=True)
 
 
+LI_BLOCKED = False  # נהפך ל-True כש-LinkedIn מחזיר 429, ואז מפסיקים לפנות אליו בהרצה הזו
+
+
 def get(url):
+    global LI_BLOCKED
     try:
         r = requests.get(url, headers=HEADERS, timeout=25)
+        if r.status_code == 429 and "linkedin.com" in url:
+            LI_BLOCKED = True
         r.raise_for_status()
         return r
     except Exception as e:
@@ -60,30 +67,34 @@ def job(title, url, company="", location="", desc="", hints=(), source=""):
 
 # ------------------------------ מקורות ------------------------------
 def src_linkedin():
-    out, fails = [], 0
+    out = []
     combos = [(q, ss) for q in C.LINKEDIN_QUERIES for ss in C.LINKEDIN_SEARCHES]
     combos += [(q, C.LINKEDIN_SEARCHES[0]) for q in C.LINKEDIN_ORG_QUERIES]
+    per = getattr(C, "LINKEDIN_PER_RUN", 5)
+    if len(combos) > per:  # כל הרצה מריצה חלק מהחיפושים, וכך מכסים הכול בכמה הרצות בלי להציף את LinkedIn
+        slots = -(-len(combos) // per)
+        slot = int(time.time() // 1800) % slots
+        combos = combos[slot * per:(slot + 1) * per]
+        log(f"  LinkedIn: חלק {slot + 1} מתוך {slots}")
     for q, (loc, extra, hint) in combos:
-        if True:
-            url = ("https://www.linkedin.com/jobs-guest/jobs/api/seeMoreJobPostings/search"
-                   f"?keywords={quote(q)}&location={quote(loc)}&f_TPR=r86400{extra}&start=0")
-            r = get(url)
-            time.sleep(2)
-            if not r:
-                fails += 1
-                if fails >= 3:
-                    log("  LinkedIn חוסם או לא זמין, מדלג על שאר החיפושים")
-                    return out
+        if LI_BLOCKED:
+            log("  LinkedIn חסם (429), ממשיכים בהרצה הבאה")
+            break
+        url = ("https://www.linkedin.com/jobs-guest/jobs/api/seeMoreJobPostings/search"
+               f"?keywords={quote(q)}&location={quote(loc)}&f_TPR=r86400{extra}&start=0")
+        r = get(url)
+        time.sleep(random.uniform(4, 7))
+        if not r:
+            continue
+        for li in BeautifulSoup(r.text, "html.parser").select("li"):
+            a = li.select_one("a.base-card__full-link")
+            t = li.select_one(".base-search-card__title")
+            if not (a and t):
                 continue
-            for li in BeautifulSoup(r.text, "html.parser").select("li"):
-                a = li.select_one("a.base-card__full-link")
-                t = li.select_one(".base-search-card__title")
-                if not (a and t):
-                    continue
-                c = li.select_one(".base-search-card__subtitle")
-                l = li.select_one(".job-search-card__location")
-                out.append(job(t.get_text(), a["href"].split("?")[0], c.get_text(strip=True) if c else "",
-                               l.get_text(strip=True) if l else "", hints=[hint], source="linkedin"))
+            c = li.select_one(".base-search-card__subtitle")
+            l = li.select_one(".job-search-card__location")
+            out.append(job(t.get_text(), a["href"].split("?")[0], c.get_text(strip=True) if c else "",
+                           l.get_text(strip=True) if l else "", hints=[hint], source="linkedin"))
     return out
 
 
@@ -164,7 +175,7 @@ def src_rss():
         if not r:
             continue
         try:
-            root = ET.fromstring(r.content)
+            root = ET.fromstring(r.content.lstrip(b"\xef\xbb\xbf \r\n\t"))
         except Exception as e:
             log(f"  ! RSS {name}: {e}")
             continue
@@ -182,13 +193,13 @@ def src_rss():
 
 def fetch_desc(j):
     """מביא תיאור מלא למשרות LinkedIn (עמוד אורחים). מחזיר True אם בוצעה בקשה."""
-    if j["source"] != "linkedin" or j["desc"]:
+    if j["source"] != "linkedin" or j["desc"] or LI_BLOCKED:
         return False
     m = re.search(r"(\d{8,})/?$", j["url"].split("?")[0])
     if not m:
         return False
     r = get(f"https://www.linkedin.com/jobs-guest/jobs/api/jobPosting/{m.group(1)}")
-    time.sleep(2)
+    time.sleep(random.uniform(3, 5))
     if r:
         s = BeautifulSoup(r.text, "html.parser")
         d = s.select_one(".show-more-less-html__markup")
@@ -299,10 +310,10 @@ def ai_score(j):
 def fetch_emp(url):
     """סוג משרה (Full-time/Part-time...) מעמוד אורחים של LinkedIn. מחזיר (רשימה, האם סגורה) או None."""
     m = re.search(r"linkedin\.com/jobs/view/[^?#]*?(\d{8,})/?(?:[?#]|$)", url)
-    if not m:
+    if not m or LI_BLOCKED:
         return None
     r = get(f"https://www.linkedin.com/jobs-guest/jobs/api/jobPosting/{m.group(1)}")
-    time.sleep(2)
+    time.sleep(random.uniform(3, 5))
     if not r:
         return None
     s = BeautifulSoup(r.text, "html.parser")

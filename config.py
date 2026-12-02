@@ -11,7 +11,8 @@ MODEL = "claude-haiku-5-5"   # מודל זול ומהיר לדירוג
 MIN_SCORE_AI = 5             # סף התראה כשיש מפתח AI (1-10). 5 = התאמה סבירה
 MIN_SCORE_KW = 4             # סף כשאין AI
 ISRAEL_ONLY = True           # רק משרות בישראל
-MAX_DETAIL_PER_RUN = 15     # כמה תיאורי משרה מלאים להביא מ-LinkedIn בכל הרצה
+LINKEDIN_PER_RUN = 5          # כמה חיפושי LinkedIn בכל הרצה (השאר ברוטציה)
+MAX_DETAIL_PER_RUN = 8      # כמה תיאורי משרה מלאים להביא מ-LinkedIn בכל הרצה
 MAX_PER_RUN = 20             # מקסימום התראות בכל הרצה (השאר ימתינו להרצה הבאה)
 MAX_AI_PER_RUN = 40          # הגבלת עלות
 
