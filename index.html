@@ -111,9 +111,10 @@ const date=ts=>ts?new Date(ts).toLocaleDateString("he-IL",{day:"numeric",month:"
 const S=j=>{const s=st[j.id]||st["k:"+key(j)]||"new";return s==="dismissed"?"less":s};
 
 function visible(){const f=filter;let l=all().filter(j=>{const s=S(j);
-  if(f==="less")return s==="less";if(s==="less")return false;if(f==="applied")return s==="applied";
+  if(f==="less")return s==="less";if(f==="applied")return s==="applied";if(s==="less"||s==="applied")return false;
   if(f==="innov")return j.innov;if(f==="part")return j.part;if(f==="new")return s==="new";return true});
-  const k=j=>j.score+(j.innov?1:0)+(j.part?1:0);return l.sort((a,b)=>k(b)-k(a))}
+  const k=j=>j.score+(j.innov?1:0)+(j.part?1:0);
+  return f==="all"?l.sort((a,b)=>(b.ts||0)-(a.ts||0)||k(b)-k(a)):l.sort((a,b)=>k(b)-k(a))}
 
 function render(){
   const A=all(),last=upd||Math.max(0,...jobs.map(j=>j.ts));
