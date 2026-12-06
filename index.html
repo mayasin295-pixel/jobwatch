@@ -61,6 +61,7 @@ select{font:inherit;color:inherit;border:1px solid var(--line);border-radius:10p
 .cvdoc ul{margin:3px 0 0;padding-inline-start:20px}.cvdoc p{margin:2px 0}
 #printArea{display:none}
 @media print{@page{margin:14mm}body{background:#fff}main,dialog{display:none!important}#printArea{display:block}#printArea .cvdoc{font-size:11.5pt}}
+.bar{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 12px}.bar input{flex:1;width:auto;min-width:140px}.bar select,.bar button{min-height:40px}
 </style>
 </head>
 <body>
@@ -71,7 +72,14 @@ select{font:inherit;color:inherit;border:1px solid var(--line);border-radius:10p
 </header>
 <div id="note"></div>
 <div class="chips" id="chips" role="group" aria-label="סינון"></div>
+<div class="bar">
+  <select id="fSort" aria-label="מיון לפי"><option value="date">מיון לפי תאריך</option><option value="score">מיון לפי דירוג</option></select>
+  <button id="fDir" aria-label="כיוון המיון"></button>
+  <select id="fMin" aria-label="דירוג מינימלי"><option value="0">כל דירוג</option><option value="5">דירוג 5 ומעלה</option><option value="6">דירוג 6 ומעלה</option><option value="7">דירוג 7 ומעלה</option><option value="8">דירוג 8 ומעלה</option></select>
+  <input type="text" id="fQ" placeholder="חיפוש חופשי" aria-label="חיפוש חופשי">
+</div>
 <div id="list"></div>
+<p class="msg" style="text-align:center;margin-top:18px">גרסה 6: מיון, ישן וחיפוש</p>
 
 <dialog id="dAdd"><h3>הוסיפי משרה ודרגי אותה</h3>
   <label for="aTxt">הדביקי את תיאור המשרה</label><textarea id="aTxt"></textarea>
@@ -97,11 +105,12 @@ select{font:inherit;color:inherit;border:1px solid var(--line);border-radius:10p
 <script>
 const $=s=>document.querySelector(s);
 const PREF="העדפות: חדשנות ברפואה (סטארט־אפ והייטק בריאות) בתפקידי דאטה אנליסט או ניהול פרויקטים; חלקית או פרילנס; היברידי; אזור המרכז; תפקיד שטח; חברה ואנשים טובים; תפקיד מעניין ומיוחד.";
-const FILTERS=[["all","הכול"],["innov","חדשנות ברפואה"],["part","חלקית או פרילנס"],["new","חדשות"],["applied","הגשתי"],["less","פחות מתאים"]];
+const FILTERS=[["all","הכול"],["innov","חדשנות ברפואה"],["part","חלקית או פרילנס"],["new","חדשות"],["old","ישן"],["applied","הגשתי"],["less","פחות מתאים"]];
+const isOld=j=>!!j.ts&&Date.now()-j.ts>7*864e5;
 const INN=/startup|סטארט|digital health|health ?tech|medtech|בריאות דיגיטלית|בינה מלאכותית|\bAI\b|חדשנות|innovation/i;
 const ls=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}};
 const lset=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
-let upd=0,jobs=[],mj=ls("mj",[]),st=ls("st",{}),cv=ls("cv",""),filter="all",cur=null;
+let upd=0,jobs=[],mj=ls("mj",[]),st=ls("st",{}),cv=ls("cv",""),filter="all",cur=null,q="",srt=Object.assign({by:"date",dir:"desc",min:0},ls("srt",{}));
 const key=j=>(j.title+"|"+j.company+"|"+j.location).toLowerCase();
 const all=()=>{const seen=new Set();return jobs.concat(mj).sort((a,b)=>b.score-a.score).filter(j=>{const k=key(j);if(seen.has(k))return false;seen.add(k);return true})};
 
@@ -110,15 +119,19 @@ function note(t){const n=$("#note");n.replaceChildren();if(t)n.append(h("div",{c
 const date=ts=>ts?new Date(ts).toLocaleDateString("he-IL",{day:"numeric",month:"numeric"}):"";
 const S=j=>{const s=st[j.id]||st["k:"+key(j)]||"new";return s==="dismissed"?"less":s};
 
-function visible(){const f=filter;let l=all().filter(j=>{const s=S(j);
+function visible(){const f=filter,ql=q.trim().toLowerCase();let l=all().filter(j=>{const s=S(j);
+  if(ql&&!(j.title+" "+j.company+" "+j.location).toLowerCase().includes(ql))return false;
+  if(j.score<srt.min)return false;
   if(f==="less")return s==="less";if(f==="applied")return s==="applied";if(s==="less"||s==="applied")return false;
+  if(f==="old")return isOld(j);if(isOld(j))return false;
   if(f==="innov")return j.innov;if(f==="part")return j.part;if(f==="new")return s==="new";return true});
-  const k=j=>j.score+(j.innov?1:0)+(j.part?1:0);
-  return f==="all"?l.sort((a,b)=>(b.ts||0)-(a.ts||0)||k(b)-k(a)):l.sort((a,b)=>k(b)-k(a))}
+  const d=srt.dir==="asc"?1:-1;
+  return l.sort((a,b)=>srt.by==="score"?d*(a.score-b.score)||(b.ts||0)-(a.ts||0):d*((a.ts||0)-(b.ts||0))||b.score-a.score)}
 
 function render(){
   const A=all(),last=upd||Math.max(0,...jobs.map(j=>j.ts));
-  $("#count").textContent=A.filter(j=>S(j)==="new").length+" משרות חדשות"+(last?", עדכון אחרון: "+new Date(last).toLocaleString("he-IL",{day:"numeric",month:"numeric",hour:"2-digit",minute:"2-digit"}):"");
+  $("#fDir").textContent=srt.dir==="asc"?"עולה ↑":"יורד ↓";
+  $("#count").textContent=A.filter(j=>S(j)==="new"&&!isOld(j)).length+" משרות חדשות"+(last?", עדכון אחרון: "+new Date(last).toLocaleString("he-IL",{day:"numeric",month:"numeric",hour:"2-digit",minute:"2-digit"}):"");
   $("#chips").replaceChildren(...FILTERS.map(([k,t])=>h("button",{"aria-pressed":String(filter===k),onclick:()=>{filter=k;render()}},t)));
   const L=$("#list");L.replaceChildren();const v=visible();
   if(!v.length){L.append(h("div",{class:"empty"},A.length?"אין משרות בסינון הזה.":"אין משרות עדיין. הבוט מעדכן את הרשימה כל 30 דקות."));return}
@@ -182,6 +195,12 @@ $("#cvCp").onclick=async()=>{try{await navigator.clipboard.writeText($("#cvDoc")
 $("#bAdd").onclick=()=>$("#dAdd").showModal();
 $("#bSet").onclick=()=>{$("#sCv").value=cv;$("#dSet").showModal()};
 document.querySelectorAll("[data-close]").forEach(b=>b.onclick=()=>b.closest("dialog").close());
+$("#fSort").value=srt.by;$("#fMin").value=String(srt.min);
+const saveSrt=()=>{lset("srt",srt);render()};
+$("#fSort").onchange=e=>{srt.by=e.target.value;saveSrt()};
+$("#fMin").onchange=e=>{srt.min=+e.target.value;saveSrt()};
+$("#fDir").onclick=()=>{srt.dir=srt.dir==="asc"?"desc":"asc";saveSrt()};
+$("#fQ").oninput=e=>{q=e.target.value;render()};
 
 (async()=>{
   try{const r=await fetch("state.json?"+Date.now(),{cache:"no-store"});if(!r.ok)throw 0;const d=await r.json();

@@ -94,7 +94,7 @@ def src_linkedin():
             c = li.select_one(".base-search-card__subtitle")
             l = li.select_one(".job-search-card__location")
             out.append(job(t.get_text(), a["href"].split("?")[0], c.get_text(strip=True) if c else "",
-                           l.get_text(strip=True) if l else "", hints=[hint], source="linkedin"))
+                           l.get_text(strip=True) if l else "", hints=[hint, "query: " + q], source="linkedin"))
     return out
 
 
@@ -211,7 +211,33 @@ def fetch_desc(j):
     return True
 
 
-SOURCES = [("linkedin", src_linkedin), ("drushim", src_drushim), ("rss", src_rss), ("greenhouse", src_greenhouse),
+JB_HREF = re.compile(r"/jobs/([^/?#]+?)-(in|dr|aj|vip|id|emp)$")
+
+
+def src_jobify():
+    """דפי רשימה ב-jobify360.co.il. משרות -in הן משרות LinkedIn: מחזירים כתובת LinkedIn אמיתית, כדי לאחד עם החיפוש שלנו."""
+    out = []
+    for name, url in C.JOBIFY_PAGES.items():
+        for page in range(1, getattr(C, "JOBIFY_PAGES_PER_LIST", 2) + 1):
+            u = url if page == 1 else f"{url}{'&' if '?' in url else '?'}page={page}"
+            r = get(u)
+            time.sleep(random.uniform(1.5, 3))
+            if not r:
+                break
+            for a in BeautifulSoup(r.text, "html.parser").select('a[href*="/jobs/"]'):
+                m = JB_HREF.search(a.get("href", ""))
+                t = " ".join(a.get_text(" ", strip=True).split())
+                if not m or "map_icon" not in t:
+                    continue
+                title, rest = [x.strip() for x in t.split("map_icon", 1)]
+                m2 = re.match(r"^(?P<loc>.+?)\s+(?P<co>.+?)\s+(?P=co)$", rest)
+                loc, co = (m2.group("loc"), m2.group("co")) if m2 else (rest, "")
+                link = f"https://www.linkedin.com/jobs/view/{m.group(1)}" if m.group(2) == "in" else urljoin(url, a["href"])
+                out.append(job(title, link, co, loc, source="jobify"))
+    return out
+
+
+SOURCES = [("linkedin", src_linkedin), ("drushim", src_drushim), ("jobify", src_jobify), ("rss", src_rss), ("greenhouse", src_greenhouse),
            ("lever", src_lever), ("pages", src_pages)]
 
 

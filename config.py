@@ -70,6 +70,10 @@ DRUSHIM_COMPANIES = {
     "אסותא אשדוד": "https://www.drushim.co.il/%D7%93%D7%A8%D7%95%D7%A9%D7%99%D7%9D-144213-%D7%90%D7%A1%D7%95%D7%AA%D7%90-%D7%91%D7%99%D7%AA-%D7%97%D7%95%D7%9C%D7%99%D7%9D/",
 }
 
+# דפי רשימה ב-Jobify (אתר מקבץ משרות). הכתובת נבדקה בפתיחה ידנית, לא מההרצות של GitHub.
+JOBIFY_PAGES = {"אנליסט נתונים בתחום הבריאות": "https://jobify360.co.il/jobs/healthcare-data-analyst"}
+JOBIFY_PAGES_PER_LIST = 2   # כמה עמודים לקרוא מכל רשימה
+
 # לוחות משרות בפורמט RSS (נבדק: Secret Tel Aviv, לוח משרות הייטק בישראל)
 RSS_FEEDS = {"Secret Tel Aviv": "https://jobs.secrettelaviv.com/wpjobboard/xml/rss/"}
 RSS_SKIP_CATEGORIES = ["London", "New York"]
