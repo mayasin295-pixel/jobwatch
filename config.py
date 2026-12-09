@@ -20,9 +20,12 @@ MAX_AI_PER_RUN = 40          # הגבלת עלות
 ROLE_TERMS = [
     "analyst", "אנליסט", "analytics", "אפיון", "project", "פרויקט", "crm", "salesforce",
     "dynamics", "consultant", "ייעוץ", "יועץ", "יועצת", "נתונים", "data", "דאטה", "מחקר",
-    "research", "הטמעה", "implementation", "pmo", "תהליכים", "process", "מערכות מידע",
+    "research", "הטמעה", "implementation", "pmo", "תהליכים", "ארגוני", "ארגונית", "organizational", "change management",
+    "ניהול שינוי", "process", "מערכות מידע",
 ]
 EXCLUDE_TERMS = [
+    "סוכן ביטוח", "יועץ ביטוח", "יועצת ביטוח", "פנסיוני", "משכנתא", "משכנתאות", "sales consultant", "insurance agent",
+    "יועץ מס", "יועץ השקעות", "real estate", "נדל", "תיווך", "קוסמטי", "beauty",
     "sales rep", "מכירות", "נציג", "מוקד", "sdr", "software engineer",
     "מפתח", "developer", "devops", "ביטחון", "hardware", "חומרה", "embedded", "firmware", "mechanical",
     "construction", "בינוי", "אדריכל", "הנדסת חשמל",
@@ -39,6 +42,10 @@ BLOCK_TITLE = ["משפטן", "משפטנית", "משפטי", "משפטית", "מ
 BLOCK_TEXT = ["רישיון עבודה כאחות", "רישיון לעבודה כאחות", "תעודת אחות", "nursing license", "registered nurse",
               "רישיון רופא", "תעודת רוקח", "רישום פנקס האחיות"]
 
+# תחום מועדף: ייעוץ ופיתוח ארגוני (נותן בונוס בדירוג לפי מילות מפתח)
+FOCUS_TERMS = ["ייעוץ ארגוני", "יועץ ארגוני", "יועצת ארגונית", "יועץ/ת ארגוני", "פיתוח ארגוני", "ניהול שינוי",
+               "תרבות ארגונית", "organizational consult", "organizational development", "change management", "od consultant"]
+
 # ---- סימנים לדירוג (חיפוש בכותרת, מיקום ותיאור) ----
 PART_TERMS = ["part time", "part-time", "חלקית", "פרילנס", "freelance", "שעתי"]
 HEALTH_TERMS = ["בית חולים", "בית-חולים", "קופת חולים", "כללית", "מכבי", "מאוחדת", "לאומית", "שיבא", "איכילוב",
@@ -52,7 +59,10 @@ REMOTE_TERMS = ["remote", "מהבית", "מרחוק", "work from home", "hybrid"
 # ---- מקורות ----
 # LinkedIn (חיפוש אורחים לא רשמי; עלול להיחסם). כל חיפוש: (מיקום, פילטר נוסף, רמז)
 LINKEDIN_QUERIES = ["medical data analyst", "digital health project manager", "health tech data analyst",
-                    "אנליסט מערכות", "מנהל פרויקטים", "data analyst", "Salesforce CRM"]
+                    "אנליסט מערכות", "מנהל פרויקטים", "data analyst", "Salesforce CRM",
+                    "ייעוץ ארגוני", "organizational consultant"]
+# חיפושים נוספים (רק החיפוש הרגיל, בלי סינון חלקית)
+LINKEDIN_EXTRA_QUERIES = ["יועץ ארגוני", "organizational development", "change management", "ניהול שינוי"]
 LINKEDIN_SEARCHES = [
     ("Israel", "", ""),                                            # כל המשרות בישראל
     ("Israel", "&f_JT=P%2CC", "search filter"),   # חלקית / חוזה

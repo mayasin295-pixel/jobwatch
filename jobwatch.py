@@ -70,6 +70,7 @@ def src_linkedin():
     out = []
     combos = [(q, ss) for q in C.LINKEDIN_QUERIES for ss in C.LINKEDIN_SEARCHES]
     combos += [(q, C.LINKEDIN_SEARCHES[0]) for q in C.LINKEDIN_ORG_QUERIES]
+    combos += [(q, C.LINKEDIN_SEARCHES[0]) for q in getattr(C, "LINKEDIN_EXTRA_QUERIES", [])]
     per = getattr(C, "LINKEDIN_PER_RUN", 5)
     if len(combos) > per:  # כל הרצה מריצה חלק מהחיפושים, וכך מכסים הכול בכמה הרצות בלי להציף את LinkedIn
         slots = -(-len(combos) // per)
@@ -292,9 +293,11 @@ def is_part(j):
 def kw_score(j):
     part, health = is_part(j), has(j, C.HEALTH_TERMS)
     local, remote = has(j, C.LOCAL_TERMS), has(j, C.REMOTE_TERMS)
-    s = 3 + 2 * health + 2 * part + local + remote
+    focus = has(j, getattr(C, "FOCUS_TERMS", []))
+    s = 3 + 2 * health + 2 * part + local + remote + focus
     fit = ["הכותרת תואמת תחום (אנליזה, פרויקטים, CRM או דאטה)"]
     gap = []
+    if focus: fit.append("תפקיד ייעוץ או פיתוח ארגוני")
     if health: fit.append("בתחום הבריאות או החדשנות הרפואית")
     else: gap.append("לא ברור שהתפקיד בתחום הבריאות")
     if part: fit.append("מצוין שהמשרה חלקית או פרילנס")
