@@ -207,7 +207,7 @@ def fetch_desc(j):
         crit = " | ".join(x.get_text(" ", strip=True) for x in s.select(".description__job-criteria-text"))
         j["desc"] = (((d.get_text(" ", strip=True) if d else "") + " " + crit).strip())[:2500]
         j["hints"] += [x.get_text(" ", strip=True) for x in s.select(".description__job-criteria-text")]
-        if re.search(r"no longer accepting", r.text, re.I):
+        if looks_closed(r.text):
             j["closed"] = True
     return True
 
@@ -346,7 +346,7 @@ def fetch_emp(url):
     if not r:
         return None
     s = BeautifulSoup(r.text, "html.parser")
-    return [x.get_text(" ", strip=True) for x in s.select(".description__job-criteria-text")], bool(CLOSED.search(r.text[:300000]))
+    return [x.get_text(" ", strip=True) for x in s.select(".description__job-criteria-text")], looks_closed(r.text)
 
 
 def unflag(v):
@@ -400,6 +400,14 @@ CLOSED = re.compile(r"not currently accepting|not accepting applications|no long
                     r"this job (is )?closed|המשרה (נסגרה|אינה זמינה|לא זמינה|פגה|אינה פעילה)|לא מקבלים מועמדים|המשרה הוסרה", re.I)
 
 
+def looks_closed(html_text):
+    """בודק סגירה רק בטקסט הגלוי בראש העמוד, בלי סקריפטים ותבניות מוסתרות (שגורמים לזיהוי שגוי של משרות פתוחות)."""
+    soup = BeautifulSoup(html_text, "html.parser")
+    for t in soup(["script", "style", "template", "noscript"]):
+        t.decompose()
+    return bool(CLOSED.search(soup.get_text(" ", strip=True)[:3000]))
+
+
 def is_open(url):
     """False רק כשברור שהמשרה סגורה. אם אי אפשר לדעת, נחשבת פתוחה."""
     try:
@@ -408,7 +416,7 @@ def is_open(url):
         return True
     if r.status_code in (404, 410):
         return False
-    return r.status_code >= 400 or not CLOSED.search(r.text[:300000])
+    return r.status_code >= 400 or not looks_closed(r.text)
 
 
 # ------------------------------ התראות ------------------------------
@@ -449,6 +457,7 @@ def main():
         sys.exit("חסר NTFY_TOPIC (הגדרת Secret)")
 
     state, now = load_state(), time.time()
+    stats = {"time": now, "src": {}}
     state["jobs"] = {k: v for k, v in state["jobs"].items() if now - v.get("ts", now) < 120 * 86400}
 
     # משרות שמורות מחוץ לישראל מוסתרות
@@ -465,6 +474,7 @@ def main():
             log(f"[{name}] קרס: {e}")
             continue
         log(f"[{name}] {len(got)} משרות")
+        stats["src"][name] = len(got)
         for j in got:
             k = (j["title"].lower(), j["company"].lower())
             if k not in keys:
@@ -472,6 +482,7 @@ def main():
                 found.append(j)
 
     found = [j for j in found if israel_ok(j["location"], j["desc"])]
+    stats["after_il"] = len(found)
     fix_part_flags(state, found, C.MAX_DETAIL_PER_RUN)
 
     # דירוג חדשות
@@ -481,6 +492,7 @@ def main():
     new = [j for j in found if j["id"] not in known_ids and relevant(j)
            and (j["title"].lower(), j["company"].lower(), j["location"].lower()) not in known_tcl]
     log(f"חדשות ורלוונטיות לפי כותרת: {len(new)}")
+    stats["new"], dropped = len(new), 0
     ai_calls, details = 0, 0
     for j in new:
         if details < C.MAX_DETAIL_PER_RUN and fetch_desc(j):
@@ -489,6 +501,7 @@ def main():
             state["jobs"][j["id"]] = {"t": j["title"], "c": j["company"], "u": j["url"], "l": j["location"],
                                       "score": 1, "r": "", "part": False, "ai": False, "sent": True,
                                       "closed": True, "ts": now}
+            dropped += 1
             continue
         res = None
         if ai_calls < C.MAX_AI_PER_RUN:
@@ -515,6 +528,7 @@ def main():
         if not is_open(v["u"]):
             v["sent"], v["closed"] = True, True
             log(f"  משרה סגורה, מדלג: {v['t']}")
+            dropped += 1
             continue
         try:
             notify(j, res)
@@ -523,6 +537,10 @@ def main():
         except Exception as e:
             log(f"  ! שליחה נכשלה: {e}")
     log(f"נשלחו {sent} התראות, ממתינות {max(len(pending) - sent, 0)}")
+    stats.update(sent=sent, dropped=dropped)
+    state["stats"] = stats
+    log(f"סיכום: נמצאו {sum(stats['src'].values())} | בישראל {stats['after_il']} | חדשות ורלוונטיות {stats['new']} | "
+        f"נפסלו כסגורות/חסומות {dropped} | נשלחו {sent}")
     if not dry:
         STATE_FILE.write_text(json.dumps(state, ensure_ascii=False), "utf-8")
 

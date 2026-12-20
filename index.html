@@ -79,7 +79,7 @@ select{font:inherit;color:inherit;border:1px solid var(--line);border-radius:10p
   <input type="text" id="fQ" placeholder="חיפוש חופשי" aria-label="חיפוש חופשי">
 </div>
 <div id="list"></div>
-<p class="msg" style="text-align:center;margin-top:18px">גרסה 6: מיון, ישן וחיפוש</p>
+<p class="msg" id="ver" style="text-align:center;margin-top:18px">גרסה 7</p>
 
 <dialog id="dAdd"><h3>הוסיפי משרה ודרגי אותה</h3>
   <label for="aTxt">הדביקי את תיאור המשרה</label><textarea id="aTxt"></textarea>
@@ -106,6 +106,8 @@ select{font:inherit;color:inherit;border:1px solid var(--line);border-radius:10p
 const $=s=>document.querySelector(s);
 const PREF="העדפות: חדשנות ברפואה (סטארט־אפ והייטק בריאות) בתפקידי דאטה אנליסט או ניהול פרויקטים; חלקית או פרילנס; היברידי; אזור המרכז; תפקיד שטח; חברה ואנשים טובים; תפקיד מעניין ומיוחד.";
 const FILTERS=[["all","הכול"],["innov","חדשנות ברפואה"],["part","חלקית או פרילנס"],["new","חדשות"],["old","ישן"],["applied","הגשתי"],["less","פחות מתאים"]];
+function showStats(sm){if(!sm)return;const s=Object.entries(sm.src||{}).map(([k,v])=>k+" "+v).join(", ");
+  $("#ver").textContent="גרסה 7 · בהרצה האחרונה נמצאו: "+s+" · חדשות ורלוונטיות לפי כותרת: "+(sm.new||0)+" · נפסלו כסגורות או חסומות: "+(sm.dropped||0)+" · נשלחו: "+(sm.sent||0)}
 const isOld=j=>!!j.ts&&Date.now()-j.ts>7*864e5;
 const INN=/startup|סטארט|digital health|health ?tech|medtech|בריאות דיגיטלית|בינה מלאכותית|\bAI\b|חדשנות|innovation/i;
 const ls=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}};
@@ -204,7 +206,7 @@ $("#fQ").oninput=e=>{q=e.target.value;render()};
 
 (async()=>{
   try{const r=await fetch("state.json?"+Date.now(),{cache:"no-store"});if(!r.ok)throw 0;const d=await r.json();
-    upd=(d.updated||0)*1000;jobs=Object.entries(d.jobs||{}).filter(([i,v])=>v&&v.t&&!v.closed&&v.score>=(v.ai?5:4)).map(([id,v])=>({id,title:v.t,company:v.c||"",location:v.l||"",url:v.u||"",score:v.score,reason:v.r||"",fit:v.f||"",gap:v.g||"",part:!!v.part,innov:INN.test(v.t+" "+(v.c||"")+" "+(v.r||"")),ts:(v.ts||0)*1000}))}
+    upd=(d.updated||0)*1000;showStats(d.stats);jobs=Object.entries(d.jobs||{}).filter(([i,v])=>v&&v.t&&!v.closed&&v.score>=(v.ai?5:4)).map(([id,v])=>({id,title:v.t,company:v.c||"",location:v.l||"",url:v.u||"",score:v.score,reason:v.r||"",fit:v.f||"",gap:v.g||"",part:!!v.part,innov:INN.test(v.t+" "+(v.c||"")+" "+(v.r||"")),ts:(v.ts||0)*1000}))}
   catch(e){note("עדיין אין נתונים מהבוט. הריצי אותו מלשונית Actions ב-GitHub.")}
   for(const j of jobs){const k="k:"+key(j);if(st[j.id]&&!st[k])st[k]=st[j.id]}lset("st",st);
   render()})();
